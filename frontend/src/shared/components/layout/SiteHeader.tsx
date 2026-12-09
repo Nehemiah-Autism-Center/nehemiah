@@ -246,6 +246,7 @@ export function SiteHeader() {
                 <ButtonLink
                   href={ROUTES.donate}
                   locale={locale}
+                  variant="donate"
                   onClick={() => setMenuOpen(false)}
                   className="mt-6 w-full"
                 >
@@ -270,6 +271,7 @@ export function SiteHeader() {
           <ButtonLink
             href={ROUTES.donate}
             locale={locale}
+            variant="donate"
             className="hidden px-5 min-[420px]:inline-flex"
           >
             <UiText k="cta.support" locale={locale} />

@@ -64,6 +64,41 @@
   --color-destructive: #b23434; /* error text, 6.1:1 on white */
   --color-destructive-foreground: #ffffff;
 
+  /*
+   * Semantic tokens added for the Brand Design Lab (NAC-BRAND-001). Their values here reproduce
+   * the original design exactly; a candidate palette overrides them (and the tokens above) as
+   * CSS variables on <html>. The full list, mirrored in features/brand-design-lab/lib/tokens.ts
+   * and kept in step by a unit test, is documented in NAC-BRAND-PALETTE-REGISTRY.md.
+   */
+  --color-primary-active: #689c2f;
+  --color-brand-ink: #4a771d; /* semantic name for green-ink */
+  --color-brand-display: #6e9b36; /* semantic name for green-display */
+  --color-secondary-hover: #74a936;
+  --color-donation: #80b53f; /* donation calls to action: the original green button */
+  --color-donation-hover: #74a936;
+  --color-donation-active: #74a936;
+  --color-donation-foreground: #1a1a1a;
+  --color-donation-edge: transparent;
+  --color-donation-edge-on-dark: transparent;
+  --color-primary-on-dark: #80b53f; /* brand colour inside .on-dark surfaces (see below) */
+  --color-primary-on-dark-hover: #74a936;
+  --color-primary-on-dark-foreground: #1a1a1a;
+  --color-link: #4a771d;
+  --color-link-hover: #3b5f17;
+  --color-disabled-bg: #eeeeee;
+  --color-disabled-foreground: #8a8a8a;
+  --color-hero-overlay: #000000b3;
+  --color-overlay: #00000080;
+  --color-nav-text: #ffffff;
+  --color-on-dark-text: #ffffff;
+  --color-divider: #eeeeee;
+  --color-card-border: #eeeeee;
+  /* Functional status: the same in every palette, never used as brand colours. */
+  --color-success: #1e7a38;
+  --color-warning: #8a5300;
+  --color-info: #1d5fa0;
+  --color-error: #b23434;
+
   /* Traditional, nearly square geometry (buttons 5px, cards 0-6px) */
   --radius: 0.3125rem;
 }
@@ -137,9 +172,20 @@
   .on-dark :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
     outline-color: #fff;
   }
-  /* Bright-green surfaces: a near-black ring (7.1:1) is visible where white (2.4:1) would not be. */
+  /* Primary-coloured surfaces: the ring takes the label colour, which contrasts with the surface
+     (near-black #1A1A1A on the original green, 7.1:1; white on the darker candidate palettes). */
   .on-green :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
-    outline-color: #1a1a1a;
+    outline-color: var(--color-primary-foreground);
+  }
+
+  /* Inside dark surfaces (nav, utility bar, footer, hero, dark bands) "primary" means the brand
+     colour that reads on dark. In the original design these are the same green, so nothing
+     changes; a candidate palette supplies a lighter variant here (Brand Design Lab). */
+  .on-dark {
+    --color-primary: var(--color-primary-on-dark);
+    --color-primary-hover: var(--color-primary-on-dark-hover);
+    --color-primary-foreground: var(--color-primary-on-dark-foreground);
+    --color-donation-edge: var(--color-donation-edge-on-dark);
   }
 }
 

@@ -6,6 +6,10 @@ const nextConfig: NextConfig = {
   // symlinks it needs, so local production builds there can set NEXT_STANDALONE=0.
   output: process.env.NEXT_STANDALONE === '0' ? undefined : 'standalone',
   poweredByHeader: false,
+  // Always defined, so the compiler can drop the Brand Design Lab import when it is off.
+  env: {
+    NEXT_PUBLIC_ENABLE_BRAND_DESIGN_LAB: process.env.NEXT_PUBLIC_ENABLE_BRAND_DESIGN_LAB ?? 'false',
+  },
   eslint: {
     // Next 15's built-in lint step still calls ESLint with options that ESLint 10 removed,
     // which fails the build. Linting is a separate, mandatory step: `pnpm lint`.

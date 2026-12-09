@@ -24,7 +24,7 @@ export function ClosingCtaSection({ locale }: { locale: Locale }) {
           align="center"
           className="mb-8"
         />
-        <ButtonLink href={ROUTES.donate} locale={locale}>
+        <ButtonLink href={ROUTES.donate} locale={locale} variant="donate">
           <UiText k="cta.supportMission" locale={locale} />
         </ButtonLink>
         <div className="mt-4 flex flex-col items-center justify-center gap-3 sm:flex-row">

@@ -15,8 +15,16 @@ export default async function PublicLayout({
   const { locale } = await params;
   if (!isLocale(locale)) notFound();
 
+  // Internal palette review tool (NAC-BRAND-001). The flag is inlined at build time; when it is
+  // not exactly "true" this import is removed by the compiler, so a normal build ships no Lab code.
+  const lab =
+    process.env.NEXT_PUBLIC_ENABLE_BRAND_DESIGN_LAB === 'true'
+      ? await import('@/features/brand-design-lab')
+      : null;
+
   return (
     <>
+      {lab && <lab.BrandLabBootScript />}
       <a
         href="#main-content"
         className="focus:text-green-ink sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-[100] focus:rounded-md focus:bg-white focus:px-4 focus:py-3 focus:font-semibold focus:shadow-lg"
@@ -29,6 +37,7 @@ export default async function PublicLayout({
       </main>
       <SiteFooter locale={locale} />
       <BackToTop />
+      {lab && <lab.BrandDesignLab />}
     </>
   );
 }

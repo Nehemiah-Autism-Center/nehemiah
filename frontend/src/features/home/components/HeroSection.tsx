@@ -70,7 +70,7 @@ export function HeroSection({ locale }: { locale: Locale }) {
         />
 
         <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-          <ButtonLink href={ROUTES.donate} locale={locale} className="sm:min-w-52">
+          <ButtonLink href={ROUTES.donate} locale={locale} variant="donate" className="sm:min-w-52">
             <UiText k="cta.support" locale={locale} />
           </ButtonLink>
           <ButtonLink href={ROUTES.about} locale={locale} variant="light" className="sm:min-w-52">

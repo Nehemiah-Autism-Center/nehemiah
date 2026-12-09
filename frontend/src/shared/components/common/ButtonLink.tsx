@@ -34,7 +34,7 @@ export function LocalizedLink({ href, locale, children, ...rest }: LocalizedLink
   );
 }
 
-export type ButtonVariant = 'primary' | 'secondary' | 'light' | 'outlineLight';
+export type ButtonVariant = 'primary' | 'secondary' | 'light' | 'outlineLight' | 'donate';
 
 // Rectangular, 5px corners, uppercase English labels (Ethiopic has no case, so Amharic is unaffected).
 const BASE =
@@ -47,7 +47,16 @@ const VARIANTS: Record<ButtonVariant, string> = {
   light: 'bg-white text-charcoal hover:bg-secondary-bg',
   outlineLight:
     'border-2 border-white bg-transparent text-white hover:bg-white hover:text-charcoal',
+  // Donation calls to action. In the original design the donation tokens equal the green button.
+  // The inset edge is transparent unless a palette's donation colour would vanish on a dark bar.
+  donate:
+    'bg-donation text-donation-foreground hover:bg-donation-hover active:bg-donation-active shadow-[inset_0_0_0_2px_var(--color-donation-edge)]',
 };
+
+/** The classes of a ButtonLink variant, for things that must look like one (previews). */
+export function buttonLinkClass(variant: ButtonVariant) {
+  return cn(BASE, VARIANTS[variant]);
+}
 
 interface ButtonLinkProps extends LocalizedLinkProps {
   variant?: ButtonVariant;

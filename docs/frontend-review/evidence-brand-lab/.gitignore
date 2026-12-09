@@ -1,0 +1,6 @@
+# Screenshots may show identifiable children (consent pending, register MD-01).
+# Keep them on the review machine: never commit or upload them.
+*.jpg
+*.jpeg
+*.png
+*.webp

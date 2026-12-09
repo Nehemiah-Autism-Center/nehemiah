@@ -86,7 +86,8 @@ test.describe('keyboard and focus', () => {
 
   test('FAQ accordion works from the keyboard', async ({ page }) => {
     await page.goto('/en/faq');
-    const triggers = page.getByRole('button', { expanded: false });
+    // Scoped to main: the optional Brand Design Lab trigger is also an aria-expanded button.
+    const triggers = page.getByRole('main').getByRole('button', { expanded: false });
     await expect(triggers).toHaveCount(5);
     const first = page.getByRole('button', { name: 'What is Nehemiah Autism Center?' });
     await first.focus();
