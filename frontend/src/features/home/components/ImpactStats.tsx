@@ -6,6 +6,7 @@ import { IMPACT_STATS } from '@/features/home/data';
 /**
  * The three approved figures as static cards: bright green with near-black text on the dark
  * band (7.1:1), white cards on light pages. No count-up animation and no invented fourth figure.
+ * The dark-band tiles read the stat tokens so the Brand Design Lab can restyle them.
  */
 export function ImpactStats({
   locale,
@@ -22,7 +23,7 @@ export function ImpactStats({
           className={cn(
             'flex min-w-0 flex-col-reverse gap-2 rounded-[5px] p-8 text-center',
             tone === 'onDark'
-              ? 'bg-primary text-primary-foreground'
+              ? 'bg-stat text-stat-foreground'
               : 'text-text-dark border bg-white shadow-sm',
           )}
         >
@@ -35,7 +36,7 @@ export function ImpactStats({
           <dd
             className={cn(
               'font-serif text-5xl leading-none font-bold md:text-6xl',
-              tone === 'onDark' ? 'text-primary-foreground' : 'text-green-display',
+              tone === 'onDark' ? 'text-stat-value' : 'text-green-display',
             )}
           >
             {stat.value}

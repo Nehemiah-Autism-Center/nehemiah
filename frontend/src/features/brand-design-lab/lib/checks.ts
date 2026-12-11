@@ -1,5 +1,10 @@
 import { contrastRatio, WHITE } from '@/features/brand-design-lab/lib/color';
-import type { SemanticTokens, TokenName } from '@/features/brand-design-lab/lib/tokens';
+import {
+  BANNER_WORST_CASE,
+  HERO_WORST_CASE,
+  type SemanticTokens,
+  type TokenName,
+} from '@/features/brand-design-lab/lib/tokens';
 
 /** A colour reference: a token name, or a fixed colour the components hard-code (white). */
 type Ref = TokenName | { fixed: string };
@@ -126,18 +131,18 @@ export const CHECKS: readonly CheckDefinition[] = [
   {
     id: 'nav-active',
     label: 'Active navigation tab label',
-    fg: 'primary-on-dark-foreground',
-    bg: 'primary-on-dark',
+    fg: 'nav-brand-foreground',
+    bg: 'nav-brand',
     min: 4.5,
   },
   {
     id: 'nav-brand',
-    label: 'Brand text and icons on navigation bar',
-    fg: 'primary-on-dark',
+    label: 'Active tab and hover colour on navigation bar',
+    fg: 'nav-brand',
     bg: 'nav-bg',
     min: 4.5,
   },
-  { id: 'topbar', label: 'Utility bar text', fg: 'nav-text', bg: 'topbar-bg', min: 4.5 },
+  { id: 'topbar', label: 'Utility bar text (white)', fg: white, bg: 'topbar-bg', min: 4.5 },
   { id: 'footer', label: 'Footer text on footer', fg: 'footer-text', bg: 'footer-bg', min: 4.5 },
   {
     id: 'footer-brand',
@@ -176,8 +181,8 @@ export const CHECKS: readonly CheckDefinition[] = [
   },
   {
     id: 'ring-dark',
-    label: 'Focus indicator (white) against navigation bar',
-    fg: white,
+    label: 'Focus indicator against navigation bar',
+    fg: 'nav-ring',
     bg: 'nav-bg',
     min: 3,
   },
@@ -205,15 +210,45 @@ export const CHECKS: readonly CheckDefinition[] = [
   },
   {
     id: 'donation-nav-edge',
-    label: 'Donation button outline against navigation bar',
-    fg: 'donation-edge-on-dark',
+    label: 'Donation button (fill, or its outline) against navigation bar',
+    fg: 'donation-edge-on-nav',
     bg: 'nav-bg',
     min: 3,
     advisory: true,
   },
   {
+    id: 'hero-highlight',
+    label: 'Hero highlight (large text) on the brightest photo pixel under the overlay',
+    fg: 'primary-on-dark',
+    bg: { fixed: HERO_WORST_CASE },
+    min: 3,
+  },
+  {
+    id: 'stat-label',
+    label: 'Statistic label on statistic tile',
+    fg: 'stat-foreground',
+    bg: 'stat',
+    min: 4.5,
+  },
+  {
+    id: 'stat-value',
+    label: 'Statistic figure (large text) on statistic tile',
+    fg: 'stat-value',
+    bg: 'stat',
+    min: 3,
+  },
+  {
+    id: 'banner-brand-small',
+    label: 'Small brand text (breadcrumb) on the brightest banner photo pixel',
+    fg: 'primary-on-dark',
+    bg: { fixed: BANNER_WORST_CASE },
+    min: 4.5,
+    advisory: true,
+  },
+  {
     id: 'primary-fill-bg',
-    label: 'Primary fills (icons, badges) against background',
+    label:
+      'Primary as a fill or edge on the page background (accent bars, card edges, icon discs, selected gallery filter)',
     fg: 'primary',
     bg: 'background',
     min: 3,

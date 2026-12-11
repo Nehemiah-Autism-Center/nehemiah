@@ -6,13 +6,14 @@ import { Dialog } from 'radix-ui';
 import {
   BASELINE_ID,
   BASELINE_PALETTE,
-  CANDIDATE_IDS,
   getCandidate,
 } from '@/features/brand-design-lab/data/palettes';
 import { runChecks } from '@/features/brand-design-lab/lib/checks';
 import {
+  COLLECTION_OF,
   INITIAL_STATE,
   STORAGE_KEY,
+  collectionLabel,
   effectiveBase,
   isCandidateId,
   isModified,
@@ -22,17 +23,22 @@ import {
   resetToken,
   selectPalette,
   serialize,
+  setCollection,
+  setProfile,
   setToken,
   stepPalette,
+  toggleFavorite,
   tokensFor,
+  visibleIds,
   type LabState,
 } from '@/features/brand-design-lab/lib/state';
-import { CSS_VAR_NAMES, toCssVars } from '@/features/brand-design-lab/lib/tokens';
+import { CSS_VAR_NAMES, PROFILES, toCssVars } from '@/features/brand-design-lab/lib/tokens';
 import { ColorControls } from './ColorControls';
 import { ComparePreview } from './ComparePreview';
 import { ContrastInspector, summarize } from './ContrastInspector';
 import { ExportImport } from './ExportImport';
 import { BASELINE_SWATCH, PalettePicker } from './PalettePicker';
+import { ProfilePicker } from './ProfilePicker';
 import { BUTTON, NEUTRAL_SCOPE, SECTION_TITLE } from './styles';
 import { Swatches } from './Swatches';
 
@@ -66,8 +72,8 @@ function applyToDocument(state: LabState) {
 }
 
 /**
- * Brand Design Lab: an internal, developer-only drawer for previewing the ten candidate brand
- * palettes on the real website. Mounted by the public layout only when NEXT_PUBLIC_ENABLE_BRAND_DESIGN_LAB=true.
+ * Brand Design Lab: an internal, developer-only drawer for previewing the candidate brand
+ * palettes (two review rounds) on the real website. Mounted by the public layout only when NEXT_PUBLIC_ENABLE_BRAND_DESIGN_LAB=true.
  *
  * The drawer is a non-modal dialog so reviewers can keep scrolling and navigating the site while
  * it is open; Escape and the close button dismiss it and focus returns to the trigger.
@@ -80,6 +86,8 @@ export function BrandDesignLab() {
     typeof window === 'undefined' ? INITIAL_STATE : parseStored(readStorage()),
   );
   const [storageOk, setStorageOk] = useState(true);
+  // The search narrows the list for this visit only; it is not saved.
+  const [query, setQuery] = useState('');
 
   // Every change goes through here: keep it in React state and save it.
   const update = (next: LabState) => {
@@ -95,7 +103,9 @@ export function BrandDesignLab() {
   const tokens = useMemo(() => tokensFor(state, active), [state, active]);
   const results = useMemo(() => runChecks(tokens), [tokens]);
   const summary = summarize(results);
-  const position = candidate ? CANDIDATE_IDS.indexOf(candidate.id) + 1 : null;
+  const ids = useMemo(() => visibleIds(state, state.collection, query), [state, query]);
+  const position = candidate ? ids.indexOf(candidate.id) + 1 : 0;
+  const profileLabel = PROFILES.find((p) => p.id === state.profile)!.label;
 
   return (
     <div data-brand-lab style={NEUTRAL_SCOPE}>
@@ -153,6 +163,8 @@ export function BrandDesignLab() {
                   </p>
                   <p className="text-xs text-neutral-700">
                     ID: {candidate?.id ?? BASELINE_ID} ·{' '}
+                    {candidate &&
+                      `${collectionLabel(COLLECTION_OF[candidate.id])} · ${profileLabel} · `}
                     <span data-modified={isModified(state, active)}>
                       {isModified(state, active) ? 'Modified' : 'Unmodified'}
                     </span>
@@ -174,17 +186,27 @@ export function BrandDesignLab() {
                   <button
                     type="button"
                     className={BUTTON}
-                    onClick={() => update(stepPalette(state, -1))}
+                    disabled={!ids.length}
+                    onClick={() => update(stepPalette(state, -1, ids))}
                   >
                     <ChevronLeft aria-hidden="true" className="size-4" /> Previous
                   </button>
-                  <p className="text-center text-sm font-semibold" aria-live="polite">
-                    {position ? `${position} of ${CANDIDATE_IDS.length}` : 'Original design'}
+                  <p
+                    className="text-center text-sm font-semibold"
+                    aria-live="polite"
+                    data-palette-position
+                  >
+                    {position
+                      ? `${position} of ${ids.length}`
+                      : candidate
+                        ? 'Not in this list'
+                        : 'Original design'}
                   </p>
                   <button
                     type="button"
                     className={BUTTON}
-                    onClick={() => update(stepPalette(state, 1))}
+                    disabled={!ids.length}
+                    onClick={() => update(stepPalette(state, 1, ids))}
                   >
                     Next <ChevronRight aria-hidden="true" className="size-4" />
                   </button>
@@ -209,8 +231,24 @@ export function BrandDesignLab() {
                 </div>
               </section>
 
+              <section aria-label="Colour application profile">
+                <ProfilePicker
+                  value={state.profile}
+                  disabled={!candidate}
+                  onChange={(profile) => update(setProfile(state, profile))}
+                />
+              </section>
+
               <section aria-label="Palettes">
-                <PalettePicker state={state} onSelect={(id) => update(selectPalette(state, id))} />
+                <PalettePicker
+                  state={state}
+                  ids={ids}
+                  query={query}
+                  onQuery={setQuery}
+                  onFilter={(filter) => update(setCollection(state, filter))}
+                  onSelect={(id) => update(selectPalette(state, id))}
+                  onFavorite={(id) => update(toggleFavorite(state, id))}
+                />
               </section>
 
               <section aria-label="Colour customisation">
@@ -223,15 +261,15 @@ export function BrandDesignLab() {
                   />
                 ) : (
                   <p className="rounded-md bg-neutral-100 p-3 text-xs text-neutral-800">
-                    The original design cannot be edited here. Choose one of the ten candidate
-                    palettes to customise its colours.
+                    The original design cannot be edited here. Choose a candidate palette to
+                    customise its colours.
                   </p>
                 )}
                 <button
                   type="button"
                   className={`${BUTTON} mt-3 w-full`}
                   disabled={Object.keys(state.overrides).length === 0 && !candidate}
-                  onClick={() => update(resetAll())}
+                  onClick={() => update(resetAll(state))}
                 >
                   Reset all palettes and restore the original website
                 </button>

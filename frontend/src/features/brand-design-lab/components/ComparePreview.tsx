@@ -2,7 +2,8 @@ import { useId, useState, type CSSProperties } from 'react';
 import { Heart } from 'lucide-react';
 import {
   BASELINE_ID,
-  CANDIDATE_IDS,
+  CANDIDATE_PALETTES,
+  COLLECTIONS,
   type PaletteId,
 } from '@/features/brand-design-lab/data/palettes';
 import { paletteName, tokensFor, type LabState } from '@/features/brand-design-lab/lib/state';
@@ -24,7 +25,7 @@ function Sample({ state, id }: { state: LabState; id: PaletteId }) {
         {id === BASELINE_ID ? paletteName(id) : `${id} — ${paletteName(id)}`}
       </figcaption>
       <div style={vars} className="bg-background text-foreground" aria-hidden="true">
-        <div className="on-dark bg-nav-bg flex items-center gap-2 px-2 py-1.5 text-[11px] font-semibold text-white uppercase">
+        <div className="on-dark on-nav bg-nav-bg text-nav-text flex items-center gap-2 px-2 py-1.5 text-[11px] font-semibold uppercase">
           <span className="bg-primary text-primary-foreground px-1.5 py-0.5">Active</span>
           <span className="hover:text-primary">Link</span>
           <span
@@ -54,10 +55,9 @@ function Sample({ state, id }: { state: LabState; id: PaletteId }) {
               </span>
               <span className="text-heading text-xs font-semibold">Card</span>
             </div>
-            <div className="on-dark bg-charcoal-dark flex flex-col items-center justify-center rounded px-2">
-              <span className="bg-primary text-primary-foreground rounded px-1.5 font-serif text-sm font-bold">
-                Aa
-              </span>
+            <div className="bg-stat text-stat-foreground flex flex-col items-center justify-center rounded border px-2">
+              <span className="text-stat-value font-serif text-sm font-bold">12</span>
+              <span className="text-[9px]">Stat</span>
             </div>
           </div>
           <div className="border-input bg-card text-muted-foreground rounded border px-2 py-1 text-[11px]">
@@ -78,7 +78,7 @@ function Sample({ state, id }: { state: LabState; id: PaletteId }) {
 export function ComparePreview({ state }: { state: LabState }) {
   const id = useId();
   const [other, setOther] = useState<PaletteId>(
-    state.activeId === BASELINE_ID ? CANDIDATE_IDS[0] : BASELINE_ID,
+    state.activeId === BASELINE_ID ? CANDIDATE_PALETTES[0].id : BASELINE_ID,
   );
   return (
     <div>
@@ -93,10 +93,14 @@ export function ComparePreview({ state }: { state: LabState }) {
         className="mt-1 mb-3 h-10 w-full rounded border border-neutral-500 bg-white px-2 text-sm text-neutral-900"
       >
         <option value={BASELINE_ID}>{paletteName(BASELINE_ID)}</option>
-        {CANDIDATE_IDS.map((c) => (
-          <option key={c} value={c}>
-            {c} — {paletteName(c)}
-          </option>
+        {COLLECTIONS.map((col) => (
+          <optgroup key={col.id} label={col.label}>
+            {CANDIDATE_PALETTES.filter((p) => p.collection === col.id).map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.id} — {p.name}
+              </option>
+            ))}
+          </optgroup>
         ))}
       </select>
       <div className="grid grid-cols-2 gap-2">

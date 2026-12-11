@@ -167,7 +167,7 @@ export function SiteHeader() {
 
       {/* Level 3 — charcoal navigation bar: uppercase links, full-height green active tab,
           green call to action. Below lg the links collapse into the menu button. */}
-      <div className="on-dark bg-nav-bg text-white">
+      <div className="on-dark on-nav bg-nav-bg text-nav-text">
         <Container className="flex min-h-12 items-center justify-between gap-3 lg:h-[60px]">
           <nav
             aria-label={t('common.mainNavigation', locale)}
@@ -185,7 +185,7 @@ export function SiteHeader() {
                         'flex items-center px-5 text-sm font-semibold tracking-wider uppercase transition-colors',
                         current
                           ? 'bg-primary text-primary-foreground'
-                          : 'hover:text-primary text-white',
+                          : 'hover:text-primary text-nav-text',
                       )}
                     >
                       <UiText k={item.label} locale={locale} />

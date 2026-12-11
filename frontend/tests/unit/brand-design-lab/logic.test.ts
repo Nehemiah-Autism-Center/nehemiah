@@ -18,6 +18,7 @@ import {
 import { runChecks } from '@/features/brand-design-lab/lib/checks';
 import {
   BASELINE_TOKENS,
+  PROFILE_IDS,
   TOKEN_NAMES,
   deriveTokens,
   toCssVars,
@@ -36,8 +37,13 @@ import {
   selectPalette,
   serialize,
   setToken,
+  setCollection,
+  setProfile,
   stepPalette,
+  toggleFavorite,
   tokensFor,
+  visibleIds,
+  filterCounts,
 } from '@/features/brand-design-lab/lib/state';
 
 /** Work order NAC-BRAND-001, section 5, transcribed independently of the registry. */
@@ -162,18 +168,85 @@ const SPEC: Record<string, string[]> = {
     '#465D5D',
     '#D0E1DD',
   ],
+  // Work order NAC-BRAND-002, section 6 (same token order).
+  'NAC-11': '#1647B8 #08746F #FFCB47 #BF431A #F5F8FF #FFFFFF #E5ECFF #10234D #34445E #CCD9F4'.split(
+    ' ',
+  ),
+  'NAC-12': '#172C4D #006B64 #FFCA3A #A64B00 #FFFDF6 #FFFFFF #FFF1CB #14233B #39465A #E8DDBF'.split(
+    ' ',
+  ),
+  'NAC-13': '#A3402C #51468A #F7BB83 #203A88 #FFF8F3 #FFFFFF #FBE5D9 #402922 #5A443C #EAD4C9'.split(
+    ' ',
+  ),
+  'NAC-14': '#653073 #08785B #F6C74E #AD2E5C #FCF7FF #FFFFFF #EFE0F6 #34213E #52445C #E3D3E9'.split(
+    ' ',
+  ),
+  'NAC-15': '#202A35 #006D49 #E9BC52 #B74626 #F9F8F4 #FFFFFF #E5F2EA #19252C #414C50 #D5DDD7'.split(
+    ' ',
+  ),
+  'NAC-16': '#006C82 #1846A3 #F8D44B #B93C59 #F3FCFC #FFFFFF #DDF3F3 #143943 #35535C #C5E3E5'.split(
+    ' ',
+  ),
+  'NAC-17': '#942554 #243D85 #FFB86C #006C5A #FFF7FA #FFFFFF #F8DFEB #412137 #594455 #E8CFDD'.split(
+    ' ',
+  ),
+  'NAC-18': '#176B36 #283E83 #F4CD32 #A92034 #F7FBF4 #FFFFFF #E3F2E2 #183728 #405345 #D0E4D0'.split(
+    ' ',
+  ),
+  'NAC-19': '#42295D #946000 #EBCB87 #006E75 #FFFBF4 #FFFFFF #F2E7D5 #332441 #51485A #E5D9C8'.split(
+    ' ',
+  ),
+  'NAC-20': '#A82431 #1C3972 #70D7C9 #176C48 #FAF8F8 #FFFFFF #E4F4F1 #282A39 #494B58 #D9DDE5'.split(
+    ' ',
+  ),
+};
+
+/** NAC-BRAND-002 section 16: minimum white-text ratio over primary, secondary and donation. */
+const R2_WHITE_MIN: Record<string, number> = {
+  'NAC-11': 5.21,
+  'NAC-12': 5.79,
+  'NAC-13': 6.31,
+  'NAC-14': 5.46,
+  'NAC-15': 5.36,
+  'NAC-16': 5.45,
+  'NAC-17': 6.38,
+  'NAC-18': 6.58,
+  'NAC-19': 5.34,
+  'NAC-20': 6.41,
 };
 
 describe('palette registry', () => {
-  it('has exactly ten candidates with unique IDs in canonical order', () => {
-    expect(CANDIDATE_PALETTES).toHaveLength(10);
-    expect(new Set(CANDIDATE_PALETTES.map((p) => p.id)).size).toBe(10);
+  it('has exactly twenty candidates (21 configurations with the original) in canonical order', () => {
+    expect(CANDIDATE_PALETTES).toHaveLength(20);
+    expect(new Set(CANDIDATE_PALETTES.map((p) => p.id)).size).toBe(20);
     expect(CANDIDATE_PALETTES.map((p) => p.id)).toEqual([...CANDIDATE_IDS]);
+    expect(CANDIDATE_PALETTES.map((p) => p.order)).toEqual(CANDIDATE_IDS.map((_, i) => i + 1));
+    expect(Object.keys(SPEC)).toEqual([...CANDIDATE_IDS]);
   });
 
-  it('matches every canonical HEX value of the specification', () => {
+  it('assigns NAC-01..10 to round 1 and NAC-11..20 to round 2', () => {
+    const ids = (c: string) =>
+      CANDIDATE_PALETTES.filter((p) => p.collection === c).map((p) => p.id);
+    expect(ids('round-1')).toEqual(CANDIDATE_IDS.slice(0, 10));
+    expect(ids('round-2')).toEqual(CANDIDATE_IDS.slice(10));
+  });
+
+  it('matches every canonical HEX value of both specifications (200 values)', () => {
     for (const p of CANDIDATE_PALETTES) {
       expect(BASE_TOKEN_KEYS.map((k) => p.base[k])).toEqual(SPEC[p.id]);
+    }
+  });
+
+  it('reproduces the round 2 white-text minimums of the work order', () => {
+    for (const p of CANDIDATE_PALETTES.filter((c) => c.collection === 'round-2')) {
+      const min = Math.min(
+        ...[p.base.primary, p.base.secondary, p.base.donation].map((c) =>
+          contrastRatio('#FFFFFF', c),
+        ),
+      );
+      // The work order's figures are rounded to 2 decimals (NAC-11 is 5.2069, i.e. 5.20 truncated).
+      expect(Math.round(min * 100) / 100, p.id).toBe(R2_WHITE_MIN[p.id]);
+      expect(min, p.id).toBeGreaterThan(4.5);
     }
   });
 
@@ -278,10 +351,14 @@ describe('semantic token derivation', () => {
     }
   });
 
-  it('passes every required contrast check for all ten palettes and the baseline', () => {
+  it('passes every required contrast check for all twenty palettes, every profile and the baseline', () => {
     const failures = [
       ['baseline', BASELINE_TOKENS] as const,
-      ...CANDIDATE_PALETTES.map((p) => [p.id, deriveTokens(p.base)] as const),
+      ...PROFILE_IDS.flatMap((profile) =>
+        CANDIDATE_PALETTES.map(
+          (p) => [`${p.id}/${profile}`, deriveTokens(p.base, profile)] as const,
+        ),
+      ),
     ].flatMap(([id, tokens]) =>
       runChecks(tokens)
         .filter((r) => r.status === 'fail')
@@ -343,13 +420,71 @@ describe('lab state', () => {
     expect(isModified(s, 'NAC-01')).toBe(false);
     expect(isModified(s, 'NAC-05')).toBe(true);
     expect(resetAll()).toEqual(INITIAL_STATE);
+    const prefs = toggleFavorite(setProfile(s, 'classic'), 'NAC-12');
+    expect(resetAll(prefs)).toEqual({
+      ...INITIAL_STATE,
+      profile: 'classic',
+      favorites: ['NAC-12'],
+    });
   });
 
-  it('steps through the ten candidates only, wrapping around', () => {
-    expect(stepPalette(INITIAL_STATE, 1).activeId).toBe('NAC-01');
-    expect(stepPalette(INITIAL_STATE, -1).activeId).toBe('NAC-10');
-    expect(stepPalette(selectPalette(INITIAL_STATE, 'NAC-10'), 1).activeId).toBe('NAC-01');
-    expect(stepPalette(selectPalette(INITIAL_STATE, 'NAC-01'), -1).activeId).toBe('NAC-10');
+  it('steps through the listed collection only, wrapping around', () => {
+    // A fresh session lists round 2 but keeps the original design applied.
+    expect(INITIAL_STATE.collection).toBe('round-2');
+    expect(stepPalette(INITIAL_STATE, 1).activeId).toBe('NAC-11');
+    expect(stepPalette(INITIAL_STATE, -1).activeId).toBe('NAC-20');
+    expect(stepPalette(selectPalette(INITIAL_STATE, 'NAC-20'), 1).activeId).toBe('NAC-11');
+    const r1 = setCollection(INITIAL_STATE, 'round-1');
+    expect(stepPalette(selectPalette(r1, 'NAC-10'), 1).activeId).toBe('NAC-01');
+    expect(stepPalette(selectPalette(r1, 'NAC-01'), -1).activeId).toBe('NAC-10');
+    const all = setCollection(INITIAL_STATE, 'all');
+    expect(stepPalette(selectPalette(all, 'NAC-10'), 1).activeId).toBe('NAC-11');
+    expect(stepPalette(selectPalette(all, 'NAC-20'), 1).activeId).toBe('NAC-01');
+  });
+
+  it('starts at the edge when the active palette is outside the list, and ignores empty lists', () => {
+    const s = selectPalette(INITIAL_STATE, 'NAC-03'); // round 1 palette, round 2 listed
+    expect(stepPalette(s, 1).activeId).toBe('NAC-11');
+    expect(stepPalette(s, -1).activeId).toBe('NAC-20');
+    const fav = setCollection(s, 'favorites');
+    expect(stepPalette(fav, 1)).toBe(fav);
+  });
+
+  it('filters by collection, favourites, customisation and search, with counts', () => {
+    let s = toggleFavorite(toggleFavorite(INITIAL_STATE, 'NAC-15'), 'NAC-02');
+    s = setToken(s, 'NAC-07', 'accent', '#123456');
+    expect(visibleIds(s, 'favorites')).toEqual(['NAC-02', 'NAC-15']); // display order
+    expect(visibleIds(s, 'customized')).toEqual(['NAC-07']);
+    expect(filterCounts(s)).toEqual({
+      'round-2': 10,
+      'round-1': 10,
+      all: 20,
+      favorites: 2,
+      customized: 1,
+    });
+    expect(visibleIds(s, 'all', 'marigold')).toEqual(['NAC-12']);
+    expect(visibleIds(s, 'all', 'nac-1')).toHaveLength(10); // NAC-10..NAC-19
+    expect(visibleIds(s, 'all', 'humanitarian')).toEqual(['NAC-13', 'NAC-20']);
+    expect(visibleIds(s, 'round-1', 'marigold')).toEqual([]);
+    expect(toggleFavorite(s, 'NAC-15').favorites).toEqual(['NAC-02']);
+  });
+
+  it('derives every profile from the same base colours, and the original ignores profiles', () => {
+    const p = getCandidate('NAC-12')!.base;
+    const [classic, forward, editorial] = PROFILE_IDS.map((pr) => deriveTokens(p, pr));
+    expect(classic['nav-bg']).not.toBe(forward['nav-bg']);
+    expect(editorial['nav-bg']).toBe(p.surface);
+    expect(editorial['nav-text']).toBe(p.heading);
+    for (const t of [classic, forward, editorial]) {
+      expect([t.primary, t.secondary, t.donation]).toEqual([p.primary, p.secondary, p.donation]);
+    }
+    expect(tokensFor(setProfile(INITIAL_STATE, 'classic'), 'baseline')).toBe(BASELINE_TOKENS);
+  });
+
+  it('keeps the hero highlight at the canonical accent instead of washing it out', () => {
+    for (const p of CANDIDATE_PALETTES.filter((c) => c.collection === 'round-2')) {
+      expect(deriveTokens(p.base)['primary-on-dark'], p.id).toBe(p.base.accent);
+    }
   });
 });
 
@@ -388,16 +523,49 @@ describe('persistence', () => {
         'NAC-03': { accent: '#ABCDEF', bogus: '#000000' },
       },
     });
-    expect(parseStored(raw)).toEqual({ activeId: 'baseline', overrides: {} });
-    const ok = JSON.stringify({
+    expect(parseStored(raw)).toEqual(INITIAL_STATE);
+  });
+
+  it('reads round 1 (NAC-BRAND-001) stored data unchanged, adding default preferences', () => {
+    // Exactly the shape the round 1 Lab wrote: no profile, favourites or collection.
+    const legacy = JSON.stringify({
+      version: 1,
+      activeId: 'NAC-03',
+      overrides: { 'NAC-03': { accent: '#ABCDEF' } },
+      vars: { '--color-accent': '#ABCDEF' },
+    });
+    expect(parseStored(legacy)).toEqual({
+      ...INITIAL_STATE,
+      activeId: 'NAC-03',
+      overrides: { 'NAC-03': { accent: '#ABCDEF' } },
+    });
+  });
+
+  it('keeps valid new preferences and drops invalid ones field by field', () => {
+    const raw = JSON.stringify({
       version: SCHEMA_VERSION,
-      activeId: 'NAC-03',
-      overrides: { 'NAC-03': { accent: '#ABCDEF' } },
+      activeId: 'NAC-14',
+      overrides: {},
+      profile: 'light-editorial',
+      favorites: ['NAC-14', 'NAC-99', 'NAC-14', 7, 'NAC-01'],
+      collection: 'favorites',
     });
-    expect(parseStored(ok)).toEqual({
-      activeId: 'NAC-03',
-      overrides: { 'NAC-03': { accent: '#ABCDEF' } },
+    expect(parseStored(raw)).toEqual({
+      activeId: 'NAC-14',
+      overrides: {},
+      profile: 'light-editorial',
+      favorites: ['NAC-14', 'NAC-01'],
+      collection: 'favorites',
     });
+    const bad = JSON.stringify({
+      version: SCHEMA_VERSION,
+      activeId: 'NAC-14',
+      overrides: {},
+      profile: 'neon',
+      favorites: 'NAC-14',
+      collection: 'everything',
+    });
+    expect(parseStored(bad)).toEqual({ ...INITIAL_STATE, activeId: 'NAC-14' });
   });
 });
 
@@ -417,6 +585,41 @@ describe('export and import', () => {
     expect(out.derived.accent).toBe('#EEEEEE');
   });
 
+  it('names the collection and profile of a round 2 export and restores both on import', () => {
+    const s = setProfile(selectPalette(INITIAL_STATE, 'NAC-17'), 'light-editorial');
+    const out = buildExport(s);
+    expect(out).toMatchObject({
+      paletteId: 'NAC-17',
+      collection: 'round-2',
+      profile: 'light-editorial',
+    });
+    const result = applyImport(INITIAL_STATE, JSON.stringify(out));
+    expect(result.ok && result.state.profile).toBe('light-editorial');
+    expect(result.ok && result.state.activeId).toBe('NAC-17');
+  });
+
+  it('imports a round 1 export (no collection or profile fields), keeping the current profile', () => {
+    const legacy = {
+      kind: 'nac-brand-palette',
+      schemaVersion: 1,
+      paletteId: 'NAC-08',
+      paletteName: 'Open Horizons',
+      modified: true,
+      canonical: getCandidate('NAC-08')!.base,
+      effective: { ...getCandidate('NAC-08')!.base, accent: '#EEEEEE' },
+      derived: {},
+      note: 'Experimental colours from the Brand Design Lab; not approved organisational branding.',
+    };
+    const start = setProfile(INITIAL_STATE, 'classic');
+    const result = applyImport(start, JSON.stringify(legacy));
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.state.activeId).toBe('NAC-08');
+      expect(result.state.profile).toBe('classic');
+      expect(effectiveBase(result.state, 'NAC-08').accent).toBe('#EEEEEE');
+    }
+  });
+
   it('imports an export into a fresh state', () => {
     const s = setToken(selectPalette(INITIAL_STATE, 'NAC-08'), 'NAC-08', 'accent', '#EEEEEE');
     const result = applyImport(INITIAL_STATE, JSON.stringify(buildExport(s)));
@@ -428,7 +631,8 @@ describe('export and import', () => {
     const cases: [string, RegExp][] = [
       ['nope', /not valid JSON/],
       [JSON.stringify({ ...valid, schemaVersion: 2 }), /Unsupported schema version/],
-      [JSON.stringify({ ...valid, paletteId: 'NAC-11' }), /not a compatible/],
+      [JSON.stringify({ ...valid, paletteId: 'NAC-21' }), /not a compatible/],
+      [JSON.stringify({ ...valid, profile: 'neon' }), /not a compatible/],
       [JSON.stringify({ ...valid, kind: 'other' }), /not a compatible/],
       [
         JSON.stringify({ ...valid, effective: { ...valid.effective, primary: 'red;}body{x:y' } }),

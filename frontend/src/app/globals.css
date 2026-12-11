@@ -83,6 +83,15 @@
   --color-primary-on-dark: #80b53f; /* brand colour inside .on-dark surfaces (see below) */
   --color-primary-on-dark-hover: #74a936;
   --color-primary-on-dark-foreground: #1a1a1a;
+  /* NAC-BRAND-002: brand colour inside the navigation bar (.on-nav) and the statistic tiles. */
+  --color-nav-brand: #80b53f;
+  --color-nav-brand-hover: #74a936;
+  --color-nav-brand-foreground: #1a1a1a;
+  --color-nav-ring: #ffffff;
+  --color-donation-edge-on-nav: transparent;
+  --color-stat: #80b53f;
+  --color-stat-foreground: #1a1a1a;
+  --color-stat-value: #1a1a1a;
   --color-link: #4a771d;
   --color-link-hover: #3b5f17;
   --color-disabled-bg: #eeeeee;
@@ -186,6 +195,18 @@
     --color-primary-hover: var(--color-primary-on-dark-hover);
     --color-primary-foreground: var(--color-primary-on-dark-foreground);
     --color-donation-edge: var(--color-donation-edge-on-dark);
+  }
+
+  /* The navigation bar has its own brand colour and focus ring (after .on-dark, which it also
+     carries), so a palette can make the bar light. Original design: the same green and white. */
+  .on-nav {
+    --color-primary: var(--color-nav-brand);
+    --color-primary-hover: var(--color-nav-brand-hover);
+    --color-primary-foreground: var(--color-nav-brand-foreground);
+    --color-donation-edge: var(--color-donation-edge-on-nav);
+  }
+  .on-nav :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline-color: var(--color-nav-ring);
   }
 }
 
