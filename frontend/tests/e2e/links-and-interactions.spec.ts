@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 import { LOCALES, PAGES, loadEverything, pageUrl } from './helpers';
 
 test.describe('links', () => {

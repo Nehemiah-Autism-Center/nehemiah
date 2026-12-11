@@ -1,0 +1,8 @@
+# Screenshots may show identifiable children (consent pending, register MD-01).
+# Keep them on the review machine: never commit or upload them. The generated index only
+# points at them, so it stays local too.
+*.jpg
+*.jpeg
+*.png
+*.webp
+index.html

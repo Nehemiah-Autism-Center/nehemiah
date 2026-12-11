@@ -1,17 +1,24 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
-import { CANDIDATE_IDS, type PaletteId } from '../../src/features/brand-design-lab/data/palettes';
+import { expect, test, type Page } from './fixtures';
+import {
+  CANDIDATE_IDS,
+  CANDIDATE_PALETTES,
+  type PaletteId,
+} from '../../src/features/brand-design-lab/data/palettes';
+import { contrastRatio } from '../../src/features/brand-design-lab/lib/color';
 import {
   INITIAL_STATE,
   STORAGE_KEY,
   selectPalette,
   serialize,
+  setProfile,
   tokensFor,
 } from '../../src/features/brand-design-lab/lib/state';
+import { PROFILE_IDS, type ProfileId } from '../../src/features/brand-design-lab/lib/tokens';
 import { loadEverything, overflowingElements } from './helpers';
 
 /**
- * Brand Design Lab (NAC-BRAND-001). NEXT_PUBLIC_ENABLE_BRAND_DESIGN_LAB is fixed at build time,
+ * Brand Design Lab (NAC-BRAND-001, extended by NAC-BRAND-002). NEXT_PUBLIC_ENABLE_BRAND_DESIGN_LAB is fixed at build time,
  * so each build is tested in its own run:
  *   BRAND_LAB_E2E=disabled  against a normal build (the lab must be absent and inert)
  *   BRAND_LAB_E2E=enabled   against a build made with NEXT_PUBLIC_ENABLE_BRAND_DESIGN_LAB=true
@@ -24,12 +31,15 @@ const rgb = (hex: string) => {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
   return `rgb(${r}, ${g}, ${b})`;
 };
-const tokens = (id: PaletteId) => tokensFor(selectPalette(INITIAL_STATE, id), id);
+const ROUND_2 = CANDIDATE_PALETTES.filter((p) => p.collection === 'round-2').map((p) => p.id);
+const stateFor = (id: PaletteId, profile: ProfileId = INITIAL_STATE.profile) =>
+  setProfile(selectPalette(INITIAL_STATE, id), profile);
+const tokens = (id: PaletteId, profile?: ProfileId) => tokensFor(stateFor(id, profile), id);
 
-async function seed(page: Page, id: PaletteId) {
+async function seed(page: Page, id: PaletteId, profile?: ProfileId) {
   await page.addInitScript(([key, value]) => localStorage.setItem(key, value), [
     STORAGE_KEY,
-    serialize(selectPalette(INITIAL_STATE, id)),
+    serialize(stateFor(id, profile)),
   ] as const);
 }
 
@@ -61,15 +71,40 @@ async function violations(page: Page) {
   }));
 }
 
-async function openLab(page: Page) {
+/** Opens the drawer and, by default, lists all twenty palettes so any option can be checked. */
+async function openLab(page: Page, filter: string | null = 'all') {
   await page.getByRole('button', TRIGGER).click();
   const dialog = page.getByRole('dialog', { name: 'Brand Design Lab' });
   await expect(dialog).toBeVisible();
+  if (filter) await dialog.locator(`[data-collection-filter="${filter}"]`).click();
   return dialog;
 }
 
 const option = (page: Page, id: string) =>
   page.locator(`[data-palette-option="${id}"]`).getByRole('radio');
+const profileOption = (page: Page, id: ProfileId) =>
+  page.locator(`[data-profile-option="${id}"]`).getByRole('radio');
+const listed = (page: Page) =>
+  page
+    .locator('li [data-palette-option]')
+    .evaluateAll((els) => els.map((e) => e.getAttribute('data-palette-option')));
+
+/** The header Support button: fill, label colour, inset edge and the bar behind it. */
+function headerDonation(page: Page) {
+  return page.evaluate(() => {
+    const a = document.querySelector('header nav a.bg-donation, header a.bg-donation')!;
+    const cs = getComputedStyle(a);
+    const bar = getComputedStyle(a.closest('.bg-nav-bg')!).backgroundColor;
+    return { bg: cs.backgroundColor, fg: cs.color, shadow: cs.boxShadow, bar };
+  });
+}
+const hex = (rgbText: string) =>
+  '#' +
+  rgbText
+    .match(/\d+/g)!
+    .slice(0, 3)
+    .map((n) => Number(n).toString(16).padStart(2, '0'))
+    .join('');
 
 // -------------------------------------------------------------------------------------------
 
@@ -231,11 +266,18 @@ test.describe('Brand Design Lab — enabled build', () => {
     await expect(dialog).toBeVisible();
     expect(await dialog.evaluate((el) => el.contains(document.activeElement))).toBe(true);
 
+    // A fresh session lists round 2: the arrow moves from the original design to NAC-11.
     await option(page, 'baseline').focus();
     await page.keyboard.press('ArrowDown');
-    await expect(option(page, 'NAC-01')).toBeChecked();
-    await expect(option(page, 'NAC-01')).toBeFocused();
-    expect(await rootVar(page, '--color-primary')).toBe('#006B3C');
+    await expect(option(page, 'NAC-11')).toBeChecked();
+    await expect(option(page, 'NAC-11')).toBeFocused();
+    expect(await rootVar(page, '--color-primary')).toBe('#1647B8');
+
+    // Filter buttons and favourite stars are ordinary buttons: Tab reaches them, Space toggles.
+    const star = dialog.getByRole('button', { name: 'Favourite NAC-12 Midnight & Marigold' });
+    await star.focus();
+    await page.keyboard.press('Space');
+    await expect(star).toHaveAttribute('aria-pressed', 'true');
 
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
@@ -331,18 +373,48 @@ test.describe('Brand Design Lab — enabled build', () => {
     }
   });
 
-  for (const id of ['baseline', ...CANDIDATE_IDS] as PaletteId[]) {
-    test(`axe: ${id} on representative pages has no WCAG A/AA violations`, async ({ page }) => {
-      test.setTimeout(120_000); // six full page loads plus axe
-      await seed(page, id);
-      for (const path of ['/en', '/en/about', '/en/donate', '/en/contact', '/am']) {
+  // Axe matrix: the original and every round 2 palette (Brand Forward) on the full route set;
+  // representative round 1 palettes and the other two profiles on a shorter set.
+  const AXE_FULL = [
+    '/en',
+    '/en/about',
+    '/en/services',
+    '/en/donate',
+    '/en/contact',
+    '/en/faq',
+    '/am',
+  ];
+  const AXE_SHORT = ['/en', '/en/gallery', '/am/donate'];
+  const axeCases: [PaletteId, ProfileId | undefined, string[]][] = [
+    ['baseline', undefined, AXE_FULL],
+    ...ROUND_2.map((id) => [id, 'brand-forward', AXE_FULL] as [PaletteId, ProfileId, string[]]),
+    ...(['NAC-01', 'NAC-03', 'NAC-08'] as const).map(
+      (id) => [id, 'brand-forward', AXE_SHORT] as [PaletteId, ProfileId, string[]],
+    ),
+    ...(['classic', 'light-editorial'] as const).flatMap((profile) =>
+      (['NAC-12', 'NAC-15', 'NAC-20'] as const).map(
+        (id) => [id, profile, AXE_SHORT] as [PaletteId, ProfileId, string[]],
+      ),
+    ),
+  ];
+  for (const [id, profile, paths] of axeCases) {
+    test(`axe: ${id}${profile ? ` (${profile})` : ''} has no WCAG A/AA violations`, async ({
+      page,
+    }) => {
+      test.setTimeout(180_000); // several full page loads plus axe
+      await seed(page, id, profile);
+      for (const path of paths) {
         await page.goto(path, { waitUntil: 'networkidle' });
         await loadEverything(page);
         expect(await violations(page), `${id} ${path}`).toEqual([]);
       }
+      // Mobile: the page and the open navigation menu.
       await page.setViewportSize({ width: 375, height: 812 });
       await page.goto('/en', { waitUntil: 'networkidle' });
       expect(await violations(page), `${id} mobile`).toEqual([]);
+      await page.getByRole('button', { name: 'Open menu' }).click();
+      await expect(page.getByRole('dialog', { name: 'Menu' })).toBeVisible();
+      expect(await violations(page), `${id} mobile menu`).toEqual([]);
     });
   }
 
@@ -357,5 +429,185 @@ test.describe('Brand Design Lab — enabled build', () => {
       await option(page, 'NAC-05').check();
       expect(await violations(page), `${width}`).toEqual([]);
     }
+  });
+
+  test('axe: comparison, filters and favourites in the open drawer have no violations', async ({
+    page,
+  }) => {
+    await page.goto('/en');
+    const dialog = await openLab(page, null);
+    await option(page, 'NAC-14').check();
+    await dialog.getByRole('button', { name: 'Favourite NAC-14 Orchid & Jade' }).click();
+    await dialog.locator('[data-collection-filter="favorites"]').click();
+    await dialog.getByLabel('Compare the active palette with').selectOption('NAC-03');
+    await dialog.getByLabel('Compare the active palette with').scrollIntoViewIfNeeded();
+    expect(await violations(page)).toEqual([]);
+  });
+
+  // ---------------------------------------------------------------------------------------------
+  // NAC-BRAND-002: collections, favourites, search, profiles, comparison, compatibility
+
+  test('a fresh session lists round 2 and keeps the original design applied', async ({ page }) => {
+    await page.goto('/en');
+    const dialog = await openLab(page, null);
+    await expect(dialog.locator('[data-collection-filter="round-2"]')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(await listed(page)).toEqual(ROUND_2);
+    await expect(option(page, 'baseline')).toBeChecked();
+    expect(await page.evaluate(() => document.documentElement.getAttribute('style'))).toBeNull();
+    for (const [filter, count] of [
+      ['round-2', 10],
+      ['round-1', 10],
+      ['all', 20],
+      ['favorites', 0],
+      ['customized', 0],
+    ] as const) {
+      await expect(dialog.locator(`[data-collection-filter="${filter}"]`)).toContainText(
+        `(${count})`,
+      );
+    }
+  });
+
+  test('Previous/Next follow the listed collection; filters, search and favourites persist', async ({
+    page,
+  }) => {
+    await page.goto('/en');
+    const dialog = await openLab(page, null);
+    const position = dialog.locator('[data-palette-position]');
+    await dialog.getByRole('button', { name: /Next/ }).click();
+    await expect(position).toHaveText('1 of 10');
+    expect(await rootVar(page, '--color-primary')).toBe('#1647B8');
+    await dialog.getByRole('button', { name: /Previous/ }).click();
+    await expect(position).toHaveText('10 of 10');
+    expect(await rootVar(page, '--color-primary')).toBe('#A82431');
+
+    await dialog.locator('[data-collection-filter="round-1"]').click();
+    await expect(position).toHaveText('Not in this list');
+    await dialog.getByRole('button', { name: /Next/ }).click();
+    await expect(position).toHaveText('1 of 10');
+    expect(await rootVar(page, '--color-primary')).toBe('#006B3C');
+
+    await dialog.getByRole('searchbox', { name: /Search palettes/ }).fill('emerald');
+    expect(await listed(page)).toEqual([]); // round 1 has no "emerald"
+    await dialog.locator('[data-collection-filter="all"]').click();
+    expect(await listed(page)).toEqual(['NAC-15']);
+    await dialog.getByRole('searchbox', { name: /Search palettes/ }).fill('');
+
+    for (const id of ['NAC-12', 'NAC-04']) {
+      await dialog.locator(`[data-favorite-toggle="${id}"]`).click();
+    }
+    await dialog.locator('[data-collection-filter="favorites"]').click();
+    expect(await listed(page)).toEqual(['NAC-04', 'NAC-12']);
+    await dialog.getByRole('button', { name: /Next/ }).click();
+    expect(await rootVar(page, '--color-primary')).toBe('#315C3B'); // NAC-04
+
+    await page.reload();
+    const again = await openLab(page, null);
+    await expect(again.locator('[data-collection-filter="favorites"]')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(await listed(page)).toEqual(['NAC-04', 'NAC-12']);
+    await expect(option(page, 'NAC-04')).toBeChecked();
+  });
+
+  test('profiles change where colours go, persist, and Restore original removes them', async ({
+    page,
+  }) => {
+    await page.goto('/en');
+    await openLab(page);
+    await option(page, 'NAC-11').check();
+    await expect(profileOption(page, 'brand-forward')).toBeChecked();
+    for (const profile of PROFILE_IDS) {
+      await profileOption(page, profile).check();
+      const t = tokens('NAC-11', profile);
+      await expect.poll(async () => (await brandSample(page)).nav).toBe(rgb(t['nav-bg']));
+      // An inactive main-menu link (Home is the active tab on /en); links fade over 150 ms.
+      const navLink = page.locator('header .on-nav a', { hasText: 'About Us' });
+      await expect
+        .poll(() => navLink.evaluate((a) => getComputedStyle(a).color), { message: profile })
+        .toBe(rgb(t['nav-text']));
+    }
+    await page.reload();
+    expect(await rootVar(page, '--color-nav-bg')).toBe(
+      tokens('NAC-11', 'light-editorial')['nav-bg'],
+    );
+    const again = await openLab(page);
+    await again.getByRole('button', { name: /Restore original/ }).click();
+    expect(await page.evaluate(() => document.documentElement.style.length)).toBe(0);
+    expect((await brandSample(page)).nav).toBe('rgb(51, 51, 51)');
+  });
+
+  test('round 2 donation buttons use the donation fill, a readable label and a visible edge', async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    await page.goto('/en');
+    const dialog = await openLab(page, null);
+    for (const id of ROUND_2) {
+      await option(page, id).check();
+      for (const profile of PROFILE_IDS) {
+        await profileOption(page, profile).check();
+        const t = tokens(id, profile);
+        await expect.poll(async () => (await headerDonation(page)).bg).toBe(rgb(t.donation));
+        const d = await headerDonation(page);
+        const label = `${id} ${profile}`;
+        expect(contrastRatio(hex(d.fg), hex(d.bg)), label).toBeGreaterThanOrEqual(4.5);
+        // When the fill alone is under 3:1 against the bar, an inset edge in a contrasting
+        // colour must be drawn (it is transparent otherwise).
+        if (contrastRatio(hex(d.bg), hex(d.bar)) < 3) {
+          // Tailwind lists empty ring/shadow layers first; the inset edge is the last layer.
+          const edge = d.shadow.match(/rgba?\([^)]*\)/g)?.at(-1) ?? '';
+          expect(edge, label).not.toMatch(/rgba\(0, 0, 0, 0\)/);
+          expect(contrastRatio(hex(edge), hex(d.bar)), label).toBeGreaterThanOrEqual(3);
+        }
+      }
+    }
+    await expect(dialog).toBeVisible();
+  });
+
+  test('comparison lists the original and all twenty palettes, grouped by round', async ({
+    page,
+  }) => {
+    await page.goto('/en');
+    const dialog = await openLab(page);
+    await option(page, 'NAC-19').check();
+    const select = dialog.getByLabel('Compare the active palette with');
+    expect(await select.locator('option').count()).toBe(21);
+    expect(
+      await select.locator('optgroup').evaluateAll((g) => g.map((e) => e.getAttribute('label'))),
+    ).toEqual(['Round 2', 'Round 1']);
+    await select.selectOption('NAC-07');
+    await expect(dialog.locator('figure figcaption').nth(1)).toHaveText(
+      'NAC-07 — Generosity First',
+    );
+    await expect(dialog.locator('figure figcaption').nth(0)).toHaveText(
+      'NAC-19 — Aubergine & Honey',
+    );
+  });
+
+  test('round 1 saved preferences (NAC-BRAND-001 format) still apply before first paint', async ({
+    page,
+  }) => {
+    const legacy = {
+      version: 1,
+      activeId: 'NAC-06',
+      overrides: { 'NAC-06': { accent: '#ABCDEF' } },
+      vars: { '--color-primary': '#356B4D', '--color-accent': '#ABCDEF' },
+    };
+    await page.addInitScript(([key, value]) => localStorage.setItem(key, value), [
+      STORAGE_KEY,
+      JSON.stringify(legacy),
+    ] as const);
+    await page.goto('/en');
+    expect(await rootVar(page, '--color-primary')).toBe('#356B4D');
+    const dialog = await openLab(page);
+    await expect(option(page, 'NAC-06')).toBeChecked();
+    await expect(dialog.getByRole('textbox', { name: /^Accent( Modified)?$/ })).toHaveValue(
+      '#ABCDEF',
+    );
+    await expect(profileOption(page, 'brand-forward')).toBeChecked();
   });
 });

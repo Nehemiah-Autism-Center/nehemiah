@@ -10,7 +10,16 @@ export default defineConfig({
   expect: { timeout: 10_000 },
   reporter: [['list']],
   use: { baseURL, trace: 'on-first-retry' },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  projects: [
+    { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
+    // Firefox and WebKit run only the targeted cross-browser Lab spec (NAC-BRAND-002), and only
+    // when asked (they need `playwright install firefox webkit`): CROSS_BROWSER=1.
+    ...(process.env.CROSS_BROWSER ? (['firefox', 'webkit'] as const) : []).map((name) => ({
+      name,
+      use: { ...devices[name === 'firefox' ? 'Desktop Firefox' : 'Desktop Safari'] },
+      testMatch: /brand-lab-cross-browser\.spec\.ts/,
+    })),
+  ],
   webServer: process.env.PLAYWRIGHT_BASE_URL
     ? undefined
     : {

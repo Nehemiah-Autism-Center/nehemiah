@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './fixtures';
 import { LOCALES, PAGES, loadEverything, pageUrl } from './helpers';
 
 /** WCAG 2.0/2.1/2.2 A and AA rules plus axe's best-practice rules (landmarks, headings, etc.). */

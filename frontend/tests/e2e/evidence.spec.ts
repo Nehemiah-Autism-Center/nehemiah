@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { test, type Page } from '@playwright/test';
+import { test, type Page } from './fixtures';
 import { loadEverything } from './helpers';
 
 /**

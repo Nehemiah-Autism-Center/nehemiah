@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './fixtures';
 import { CANDIDATE_IDS, type PaletteId } from '../../src/features/brand-design-lab/data/palettes';
 import {
   INITIAL_STATE,
@@ -80,6 +80,7 @@ test('panel states', async ({ page }) => {
 
   await page.getByRole('button', { name: 'Open Brand Design Lab' }).click();
   const dialog = page.getByRole('dialog', { name: 'Brand Design Lab' });
+  await dialog.locator('[data-collection-filter="all"]').click();
   await dialog.locator('[data-palette-option="NAC-08"] input').check();
   await page.waitForTimeout(500); // let the 150 ms transition-colors on buttons finish
   await shot(page, 'panel-open');
